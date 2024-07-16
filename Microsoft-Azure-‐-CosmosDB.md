@@ -1,1 +1,1 @@
-Samp
+Sample content
