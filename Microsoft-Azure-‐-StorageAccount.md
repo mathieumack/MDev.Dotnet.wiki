@@ -21,44 +21,12 @@ Also, if you want to use Azure storage queues, you can register the service with
 
 ```csharp
 
-builder.RegisterAzureStorage(new DefaultAzureCredentials(), new Dictionary<string, int>() {
-            { "queue1", 2 },
-            { "queue2", 5 }
-        });
+builder.RegisterAzureStorage(new DefaultAzureCredentials());
         
 ```
 
-With this configuration you will be able to inject named services for each queue in your controllers or services :
-
-```csharp
-
-public class MyService
-{
-    private readonly IEnumerable<QueueClient> _queueClients;
-
-    public MyService([FromKeyedServices("queue1")] IEnumerable<QueueClient> queueClients)
-    {
-        _queueClients = queueClients;
-    }
-}
-  
-```
-
-Each queue will be named with the prefix and a number :
-- queue1-0
-- queue1-1
-
-Or :
-- queue2-0
-- queue2-1
-- queue2-2
-- queue2-3
-- queue2-4
-
-So you will be able to push messages in the queues. It could e usefull to push messages randomly in the queues.
-
 ## Use the storage services
-Once you have registered the Storage account, you can use the BlobServiceClient or a helper class named PersistanceService with injection in your controllers or services.
+Once you have registered the Storage account, you can use the BlobServiceClient or a helper class named PersistentService with injection in your controllers or services.
 
 ```csharp
 
@@ -78,14 +46,87 @@ public class MyService
 
 public class MyService
 {
-    private readonly PersistanceService _persistanceService;
+    private readonly PersistentService _persistentService;
 
-    public MyService(PersistanceService persistanceService)
+    public MyService(PersistentService persistentService)
     {
-        _persistanceService = persistanceService;
+        _persistentService = persistentService;
     }
 }
   
+```
+
+## Use the Azure storage queue clients
+If you need to send messages to Azure storage queues, you can use the QueuesService class with the injection in your controllers or services.
+
+This use case show you how to send a message in a queue to request for an email sending :
+
+```csharp
+
+public class MyService
+{
+    private readonly QueuesService _queueService;
+
+    public MyService([FromKeyedServices("mailing")] QueuesService queueService)
+    {
+        _queueService = queueService;
+    }
+
+    public async Tasj SendMessage()
+    {
+        var emailMessage = new CreateEmailDto()
+        {
+            Recipients = "recipient@sample.com",
+            Subject = "my subject",
+            BodyContent = "any body content"
+        };
+
+        await _queueService.SendMessageAsync(emailMessage);
+    } 
+}
+  
+```
+Configuration :
+
+```json
+
+{
+  "StorageAccount": {
+    "BlobsEndpoint": "https://myaccount.blob.core.windows.net",
+    "QueuesEndpoint": "https://myaccount.queue.core.windows.net",
+    "Queues" : [
+        {
+            "Id": "mailing",
+            "Queues": [ "mailingqueuerequest" ]
+        }
+    ]
+  }
+}
+
+```
+
+With this helper you will be able to push messages in the queues.
+
+### Multi queues supports
+In some cases you may need to push messages in few queues randomly. To do it, you can link multiple queues with the same QueuesService. In this case (check configuration), you can configure multiple queues to the same id, and the QueuesService will randomly push messages to available queues.
+
+Sample for sending mails to multiple queues :
+
+```json
+
+{
+  "StorageAccount": {
+    "BlobsEndpoint": "https://myaccount.blob.core.windows.net",
+    "QueuesEndpoint": "https://myaccount.queue.core.windows.net",
+    "Queues" : [
+        {
+            "Id": "mailing",
+            "Queues": [ "mailingqueuerequest-0", "mailingqueuerequest-1", ... ]
+        }
+    ]
+  }
+}
+
 ```
 
 ## Configuration
@@ -97,7 +138,13 @@ In order to find Storage account configuration, you have to configure the connec
 {
   "StorageAccount": {
     "BlobsEndpoint": "https://myaccount.blob.core.windows.net",
-    "QueuesEndpoint": "https://myaccount.queue.core.windows.net"
+    "QueuesEndpoint": "https://myaccount.queue.core.windows.net",
+    "Queues" : [
+        {
+            "Id": "queue1",
+            "Queues": [ "myqueue-0", "myqueue-1" ]
+        }
+    ]
   }
 }
 
